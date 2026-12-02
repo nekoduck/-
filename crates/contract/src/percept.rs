@@ -317,4 +317,7 @@ pub struct MindInput<'a> {
     pub felt: &'a [Felt],
     /// Looks that have aged past this mind's reaction delay since the last tick, oldest first. Usually none or one.
     pub senses: &'a [Percepts],
+    /// Whether a fast source is listening. When false, do not spend time building briefs.
+    /// The choice itself is made by the same code either way.
+    pub s1_live: bool,
 }
