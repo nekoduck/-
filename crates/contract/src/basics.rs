@@ -14,16 +14,24 @@ pub fn secs(s: f32) -> Tick {
     ((s * TICK_HZ as f32).ceil() as Tick).max(1)
 }
 
-#[derive(Copy, Clone, Eq, PartialEq, Hash, Ord, PartialOrd, Debug, Serialize, Deserialize)]
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Ord, PartialOrd, Debug, Default, Serialize, Deserialize)]
 pub struct AgentId(pub u32);
 
 /// The human player is always agent 0. NPC minds treat the player as just another agent.
 pub const PLAYER: AgentId = AgentId(0);
 
-#[derive(Copy, Clone, Eq, PartialEq, Hash, Ord, PartialOrd, Debug, Serialize, Deserialize)]
+/// "People say": the named source of a rumour whose teller no longer knows who first saw it.
+pub const HEARSAY: AgentId = AgentId(u32::MAX);
+
+/// Ids for requests and jobs: unique across minds without any shared counter.
+pub fn make_id(agent: AgentId, seq: u32) -> u64 {
+    ((agent.0 as u64) << 32) | seq as u64
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Ord, PartialOrd, Debug, Default, Serialize, Deserialize)]
 pub struct ItemId(pub u32);
 
-#[derive(Copy, Clone, Eq, PartialEq, Hash, Ord, PartialOrd, Debug, Serialize, Deserialize)]
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Ord, PartialOrd, Debug, Default, Serialize, Deserialize)]
 pub struct FixtureId(pub u32);
 
 /// Street-plane position. `x` runs along the street, `y` is depth (0 = far wall, larger = nearer the camera).
@@ -65,7 +73,7 @@ impl Vec2 {
 }
 
 /// World geometry constants (hard truth; minds learn the map by looking).
-pub const BLOCK_W: f32 = 1500.0;
+pub const BLOCK_W: f32 = 1400.0;
 pub const N_BLOCKS: u8 = 4;
 pub const WORLD_W: f32 = BLOCK_W * N_BLOCKS as f32;
 pub const WORLD_D: f32 = 200.0;
@@ -81,6 +89,47 @@ pub enum BodyType {
     Light,
     Medium,
     Heavy,
+}
+
+/// Namespaces for random streams, so that no two purposes ever share dice.
+#[repr(u64)]
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Stream {
+    WorldGen = 1,
+    Weather,
+    Restock,
+    Combat,
+    Arrivals,
+    Persona,
+    Mind,
+    Bot,
+    Cortex,
+    Audit,
+}
+
+fn mix64(mut x: u64) -> u64 {
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+/// Stateless hash of four numbers to a u64 (for noise that must not consume dice).
+pub fn hash4(seed: u64, a: u32, b: u32, epoch: u64) -> u64 {
+    let k = seed ^ mix64(((a as u64) << 32) | b as u64) ^ mix64(epoch.wrapping_add(0x9E37_79B9_7F4A_7C15));
+    mix64(k.wrapping_add(0xD6E8_FEB8_6659_FD93))
+}
+
+/// Stateless uniform in [0, 1).
+pub fn hash01(seed: u64, a: u32, b: u32, epoch: u64) -> f32 {
+    ((hash4(seed, a, b, epoch) >> 40) as f32) / (1u64 << 24) as f32
+}
+
+/// Stateless noise in [-1, 1)^2 for (observer, target, time bucket).
+pub fn hash_noise(seed: u64, a: u32, b: u32, epoch: u64) -> (f32, f32) {
+    let h = hash4(seed, a, b, epoch);
+    let x = ((h >> 40) as f32) / (1u64 << 23) as f32 - 1.0;
+    let y = (((h >> 16) & 0xFF_FFFF) as f32) / (1u64 << 23) as f32 - 1.0;
+    (x, y)
 }
 
 /// Deterministic generator (xoshiro256**). Every crate uses this one so runs replay exactly.
@@ -106,6 +155,10 @@ impl Rng {
     /// An independent stream derived from this one and a label. Does not advance `self`.
     pub fn fork(&self, label: u64) -> Rng {
         Rng::new(self.s[0] ^ self.s[2].rotate_left(17) ^ label.wrapping_mul(0xD6E8_FEB8_6659_FD93))
+    }
+    /// The stream for one purpose and one id. Use this instead of ad-hoc labels.
+    pub fn stream(&self, s: Stream, id: u32) -> Rng {
+        self.fork(((s as u64) << 32) | id as u64)
     }
     pub fn next_u64(&mut self) -> u64 {
         let r = self.s[1].wrapping_mul(5).rotate_left(7).wrapping_mul(9);

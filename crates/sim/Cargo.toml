@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 contract = { path = "../contract" }
+truth = { path = "../truth" }
 world = { path = "../world" }
 mind = { path = "../mind" }
 cortex = { path = "../cortex" }

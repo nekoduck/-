@@ -1,23 +1,25 @@
-//! Shared types for Echo Street. No game logic lives here.
+//! Shared types for Echo Street: everything a mind is allowed to know about. No game logic lives here.
 //!
-//! This crate is the only thing `world`, `mind` and `cortex` have in common.
-//! `mind` must never depend on `world`: an NPC only ever receives [`Percepts`].
-//! See `docs/DESIGN.md`.
+//! `mind` and `cortex` depend on this crate and on nothing else of ours. Hard truth (the ledger, the
+//! drawable snapshot, run configuration) lives in the `truth` crate, which they cannot see.
+//! An NPC only ever receives [`MindInput`]. See `docs/DESIGN.md`.
 
 pub mod action;
 pub mod basics;
 pub mod brain;
-pub mod config;
-pub mod ledger;
+pub mod names;
 pub mod percept;
+pub mod probe;
+pub mod rules;
 pub mod social;
-pub mod view;
+pub mod words;
 
 pub use action::*;
 pub use basics::*;
 pub use brain::*;
-pub use config::*;
-pub use ledger::*;
+pub use names::*;
 pub use percept::*;
+pub use probe::*;
+pub use rules::*;
 pub use social::*;
-pub use view::*;
+pub use words::*;
