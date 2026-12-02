@@ -1,0 +1,9 @@
+[package]
+name = "mind"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+contract = { path = "../contract" }
+serde = { workspace = true }

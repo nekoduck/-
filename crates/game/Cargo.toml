@@ -1,0 +1,12 @@
+[package]
+name = "game"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+contract = { path = "../contract" }
+sim = { path = "../sim" }
+cortex = { path = "../cortex" }
+macroquad = { version = "0.4", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }

@@ -1,0 +1,11 @@
+[package]
+name = "cortex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+contract = { path = "../contract" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls-native-roots"] }
