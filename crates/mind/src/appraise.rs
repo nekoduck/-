@@ -1180,12 +1180,15 @@ impl Mind {
     /// its verdicts merged in: the moment of coming to one's senses.
     pub(crate) fn reconsider(&mut self) {
         let (Some(r), Some(pb)) = (self.s1_answer.take(), self.pending_brief.take()) else { return };
+        let source = r.source;
         if self.hes.is_some() || r.req_id != pb.req_id {
+            self.ev.push(MindEvent::Reconsidered { source, fate: AnswerFate::Dropped });
             return;
         }
         let sc = self.scene();
         let opts = self.gen_options(&sc);
         if opts.len() != pb.keys.len() || opts.iter().zip(pb.keys.iter()).any(|(o, k)| o.intent.key() != *k) {
+            self.ev.push(MindEvent::Reconsidered { source, fate: AnswerFate::Dropped });
             return;
         }
         // A bounded nudge to feeling; never a replacement for it.
@@ -1204,7 +1207,10 @@ impl Mind {
             }
         }
         let (outcome, table, claims, moments) = self.weigh(&sc, &opts, Some(&r));
-        self.settle(&sc, opts, table, claims, moments, outcome, r.source);
+        let before = self.ev.len();
+        self.settle(&sc, opts, table, claims, moments, outcome, source);
+        let changed = self.ev[before..].iter().any(|e| matches!(e, MindEvent::Decided(_)));
+        self.ev.push(MindEvent::Reconsidered { source, fate: if changed { AnswerFate::Changed } else { AnswerFate::Upheld } });
     }
 
     #[allow(clippy::too_many_arguments)]

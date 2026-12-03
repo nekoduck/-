@@ -245,8 +245,9 @@ impl Show for StreetRun {
     fn tally(&self) -> Vec<(String, String)> {
         let t = self.sim.telemetry();
         vec![
-            ("decisions".to_string(), by_source(&t.by_source, &self.before.by_source)),
-            ("deliberations".to_string(), by_source(&t.deliberations, &self.before.deliberations)),
+            ("decisions by source".to_string(), by_source(&t.by_source, &self.before.by_source)),
+            ("deliberations by source".to_string(), by_source(&t.deliberations, &self.before.deliberations)),
+            ("fast answers".to_string(), by_fate(&t.answers, &self.before.answers)),
         ]
     }
     fn close(&mut self) -> Vec<String> {
@@ -278,7 +279,7 @@ impl StreetRun {
             )
         };
         let mut lines = vec![format!("ticks played: {} (the street lived {} before you came)", self.sim.tick() - self.arrived, self.arrived)];
-        lines.extend(self.tally().into_iter().map(|(what, counts)| format!("{what} by source: {counts}")));
+        lines.extend(self.tally().into_iter().map(|(what, counts)| format!("{what}: {counts}")));
         lines.push(status("Jev", &hud.jev));
         lines.push(status("Claude", &hud.claude));
         lines
@@ -288,6 +289,11 @@ impl StreetRun {
 /// Counts per source since `then`, in the order the sources are listed.
 fn by_source(now: &[u64; 5], then: &[u64; 5]) -> String {
     SOURCES.iter().enumerate().map(|(i, s)| format!("{s:?} {}", now[i] - then[i])).collect::<Vec<_>>().join("  ")
+}
+
+/// What became of the fast source's answers since `then`.
+fn by_fate(now: &[u64; 3], then: &[u64; 3]) -> String {
+    contract::AnswerFate::ALL.iter().enumerate().map(|(i, f)| format!("{f:?} {}", now[i] - then[i])).collect::<Vec<_>>().join("  ")
 }
 
 const SAVE_PATH: &str = "save/street.json";

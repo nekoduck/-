@@ -368,6 +368,23 @@ pub enum MindEvent {
     PlanSprung { plan: u64 },
     NewBelief { subject: AgentId, claim: Claim, firsthand: bool },
     Named { subject: AgentId, name: String },
+    /// An answer from the fast source reached this mind, and this is what became of it.
+    Reconsidered { source: MindSource, fate: AnswerFate },
+}
+
+/// What became of one answer from the fast source.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug, Serialize, Deserialize)]
+pub enum AnswerFate {
+    /// Too old, superseded, or the options had changed by the time it came: not used.
+    Dropped,
+    /// Merged into the verdicts; the choice stayed what it was.
+    Upheld,
+    /// Merged into the verdicts; the choice changed.
+    Changed,
+}
+
+impl AnswerFate {
+    pub const ALL: [AnswerFate; 3] = [AnswerFate::Dropped, AnswerFate::Upheld, AnswerFate::Changed];
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

@@ -326,6 +326,8 @@ impl Mind {
     pub fn on_intuition(&mut self, now: Tick, r: IntuitionResponse) {
         if self.pending_brief.as_ref().is_some_and(|p| p.req_id == r.req_id) && now.saturating_sub(r.asked_tick) <= 30 {
             self.s1_answer = Some(r);
+        } else {
+            self.ev.push(MindEvent::Reconsidered { source: r.source, fate: AnswerFate::Dropped });
         }
     }
 

@@ -910,8 +910,9 @@ impl Player {
         }
         let named: u32 = names.iter().map(|n| n.1).sum();
         names.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        // A name is the street's once a third of those who have any name for the player use it.
-        self.nickname = names.first().filter(|n| n.1 * 3 >= named).map(|n| n.0.clone());
+        // A name is the street's once at least three people use it and they are a third of those who have
+        // any name for the player: one person's coinage is not yet what the street says.
+        self.nickname = names.first().filter(|n| n.1 >= 3 && n.1 * 3 >= named).map(|n| n.0.clone());
         sayings.sort_by(|a, b| b.2.cmp(&a.2).then(b.1.total_cmp(&a.1)));
         self.street_sayings = sayings.iter().map(|s| (claim_words(you(lang), &s.0, lang), s.2)).collect();
         self.omen = omen.map(|o| o.1);

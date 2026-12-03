@@ -27,6 +27,8 @@ pub struct Telemetry {
     /// Changes of intent by what was chosen (`IntentKind::ALL` order) and by where the verdicts came from.
     pub decisions: [u64; 32],
     pub by_source: [u64; 5],
+    /// Fast-source answers that reached a mind, by what became of them (`AnswerFate::ALL` order).
+    pub answers: [u64; 3],
     /// Deliberation results applied, by source (`SOURCES` order).
     pub deliberations: [u64; 5],
     pub dilemmas: u64,
@@ -80,6 +82,7 @@ impl Default for Telemetry {
             events: [0; 31],
             decisions: [0; 32],
             by_source: [0; 5],
+            answers: [0; 3],
             deliberations: [0; 5],
             dilemmas: 0,
             biases: [0; 7],
@@ -244,6 +247,7 @@ impl Telemetry {
                     self.dilemmas += 1;
                 }
             }
+            MindEvent::Reconsidered { fate, .. } => self.answers[*fate as usize] += 1,
             MindEvent::BiasOn { bias, .. } => self.biases[bias.index()] += 1,
             MindEvent::PlanMade { .. } => self.plans_made += 1,
             MindEvent::PlanJoined { .. } => self.plans_joined += 1,
