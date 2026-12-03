@@ -93,6 +93,8 @@ pub struct TalkState {
     pub heard_pledges: Vec<(AgentId, AgentId, Tick)>,
     /// Someone seen to be on the spot to keep such a promise: (who, against whom, by when).
     pub on_the_spot: Vec<(AgentId, AgentId, Tick)>,
+    /// Stand-in answers for a name or a lesson, kept aside until the real answer comes or fails.
+    pub held_back: Vec<(u64, DeliberationOutput)>,
 }
 
 impl TalkState {
@@ -277,6 +279,7 @@ impl Mind {
     }
 
     /// The most tellable thing I hold that `listener` has not had from me: (who it is about, index of the claim).
+    /// Being surer of a story does not make it a better one: what it is about counts for more.
     pub(crate) fn news_for(&self, listener: AgentId) -> Option<(AgentId, usize)> {
         let now = self.now;
         let mut best: Option<(f32, AgentId, usize)> = None;
@@ -285,11 +288,12 @@ impl Mind {
                 continue;
             }
             for (i, h) in p.held.iter().enumerate() {
-                if h.weight < 0.5 || h.from == Some(listener) || h.told_to.contains(&listener) {
+                // Half-believed is enough to pass on: a stranger's story never weighs more than that at first hearing.
+                if h.weight < 0.2 || h.from == Some(listener) || h.told_to.contains(&listener) {
                     continue;
                 }
                 let fresh = 1.0 / (1.0 + now.saturating_sub(h.at) as f32 / secs(120.0) as f32);
-                let score = h.weight * fresh + if p.revenge_live { 0.5 } else { 0.0 };
+                let score = h.weight.min(1.0) * fresh * grip(&h.claim) + if p.revenge_live { 0.5 } else { 0.0 };
                 if best.is_none_or(|b| score > b.0) {
                     best = Some((score, p.id, i));
                 }
@@ -422,6 +426,8 @@ impl Mind {
                 self.cur.done = true;
                 let Some((subject, idx)) = self.news_for(t).filter(|n| Some(n.0) == o.about).or_else(|| self.news_for(t)) else { return Action::Idle };
                 let Some(rumor) = self.retell(subject, idx) else { return Action::Idle };
+                // For the ledger only: the utterance this story was heard in (nobody on the street hears this part).
+                let retells = self.person(subject).and_then(|p| p.held.get(idx)).filter(|h| !h.firsthand).and_then(|h| h.heard_in);
                 if self.talk.owed_news.is_some_and(|(a, _)| a == t) {
                     // My half of the bargain is done; theirs is now a debt.
                     self.talk.owed_news = None;
@@ -444,7 +450,7 @@ impl Mind {
                 self.request_wording(&rumor);
                 self.talk.last_say = now;
                 let text = worded.or_else(|| self.line(BarkTag::Gossip, Some(subject), None));
-                Action::Say { speech: Speech { act: SpeechAct::Tell { rumor, retells: None }, to, loud, text } }
+                Action::Say { speech: Speech { act: SpeechAct::Tell { rumor, retells }, to, loud, text } }
             }
             Ask => {
                 let (Some(t), Some(role), Some(target)) = (to, o.role.clone(), o.about) else { return Action::Idle };
@@ -499,10 +505,23 @@ impl Mind {
     pub(crate) fn take_deliberation(&mut self, r: DeliberationResult) {
         let Some(pos) = self.talk.jobs.iter().position(|(id, _)| *id == r.job_id) else { return };
         let tag = self.talk.jobs[pos].1.clone();
+        // A name or a lesson is taken once. The stand-in that comes ahead of the real answer is kept aside
+        // and used only if the real one fails.
+        let once = matches!(tag, JobTag::Nick(_) | JobTag::Reflect);
+        if r.provisional && once {
+            self.talk.held_back.retain(|h| h.0 != r.job_id);
+            self.talk.held_back.push((r.job_id, r.output));
+            return;
+        }
+        let mut output = r.output;
         if !r.provisional {
             self.talk.jobs.remove(pos);
+            let kept = self.talk.held_back.iter().position(|h| h.0 == r.job_id).map(|i| self.talk.held_back.remove(i).1);
+            if let (DeliberationOutput::Failed { .. }, Some(stand_in)) = (&output, kept) {
+                output = stand_in;
+            }
         }
-        match (tag, r.output) {
+        match (tag, output) {
             (JobTag::Barks, DeliberationOutput::Barks { lines }) => {
                 if !lines.is_empty() {
                     self.talk.barks = lines;
@@ -805,6 +824,9 @@ impl Mind {
             }
             SpeechAct::Tell { rumor, .. } => {
                 self.believe(rumor, from);
+                if rumor.subject != self.id {
+                    self.person_mut(rumor.subject).heard_in(&rumor.claim, h.utterance);
+                }
                 if let (Some(a), true) = (from, to_me) {
                     // News I agreed to pay for has been delivered.
                     if let Some(d) = self.talk.deals.iter_mut().find(|d| d.with == a && d.theirs == Good::News) {
@@ -846,5 +868,14 @@ impl Mind {
             self.talk.inbox.remove(0);
         }
         self.talk.inbox.push(m);
+    }
+}
+
+/// How much a statement is worth telling, apart from how sure the teller is of it.
+fn grip(c: &Claim) -> f32 {
+    match c {
+        Claim::Deed { kind: DeedKind::Killed, .. } => 3.0,
+        Claim::Deed { kind: DeedKind::Beat | DeedKind::Robbed | DeedKind::Tricked | DeedKind::BrokeWord | DeedKind::SmashedMachine, .. } => 1.6,
+        _ => 1.0,
     }
 }

@@ -141,10 +141,52 @@ impl World {
         self.settle(self.tick.saturating_sub(1), &order);
     }
 
+    /// Take a body off the street without the gate: it walks out the way it came, with what it carries.
+    /// The same bookkeeping as leaving through the gate, minus the toll. Nothing happens if it is not here.
+    pub fn withdraw(&mut self, id: AgentId) {
+        let Some(i) = self.bi(id).filter(|&i| self.present(i)) else { return };
+        if self.events_returned {
+            self.events.clear();
+            self.events_returned = false;
+        }
+        for f in self.fixtures.iter_mut().filter(|f| f.occupant == Some(id)) {
+            f.occupant = None;
+        }
+        self.bodies[i].in_doorway = None;
+        self.walk_off(i);
+    }
+
+    /// What someone who is no longer here still had on them is left lying where they lay.
+    fn spill(&mut self, i: usize) {
+        let pos = self.bodies[i].pos;
+        for item in self.carried_ids(i) {
+            if let Some(ix) = self.ii(item) {
+                self.items[ix].place = Place::Ground(pos);
+                let kind = self.items[ix].kind;
+                self.emit(EventKind::Placed { item, kind, cash: 0, pos });
+            }
+        }
+        self.bodies[i].held = None;
+        self.bodies[i].pouch = [None; POUCH_SLOTS];
+        let cash = std::mem::take(&mut self.bodies[i].cash);
+        if cash > 0 {
+            let item = self.mint(ItemKind::Cash, Place::Ground(pos), None, cash, self.tick);
+            self.emit(EventKind::Placed { item, kind: ItemKind::Cash, cash, pos });
+        }
+    }
+
     /// A body walks in from the west, at about depth `y`, clear of whoever stands there already.
+    /// Someone who died or left earlier may come in again under the same id, as a fresh body.
     pub(crate) fn enter(&mut self, id: AgentId, body: BodyType, cash: u32, y: f32, counted: bool) {
-        if self.bi(id).is_some() {
-            return;
+        if let Some(i) = self.bi(id) {
+            if self.present(i) {
+                return;
+            }
+            if !self.bodies[i].left {
+                self.spill(i);
+            }
+            self.bodies.remove(i);
+            self.motors.remove(i);
         }
         let clear = |p: Vec2| (0..self.bodies.len()).all(|j| !self.present(j) || self.bodies[j].pos.dist(p) >= 2.0 * BODY_RADIUS);
         // Try the asked-for depth, then alternate to either side of it.

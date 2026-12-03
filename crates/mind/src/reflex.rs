@@ -417,6 +417,10 @@ impl Mind {
         if (pos.x - me.x) * self.me.facing < 0.0 {
             return turn(pos.x - me.x);
         }
+        if self.me.wind == Wind::Spent {
+            // Nothing left to swing with: get some breath back first.
+            return Action::Idle;
+        }
         Action::Strike { heavy: true, at: Some(Target::Fixture(f)) }
     }
 

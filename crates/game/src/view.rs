@@ -9,10 +9,10 @@ pub const SCREEN_H: f32 = 720.0;
 /// Screen pixels per world unit along the street.
 pub const PX: f32 = 1.6;
 /// Screen rows of the far and near edge of the walkable ground (world y = 0 and y = 200).
-pub const GROUND_TOP: f32 = 432.0;
-pub const GROUND_BOT: f32 = 690.0;
+pub const GROUND_TOP: f32 = 444.0;
+pub const GROUND_BOT: f32 = 698.0;
 /// Where building fronts meet the pavement.
-pub const WALL_BASE: f32 = 414.0;
+pub const WALL_BASE: f32 = 426.0;
 /// World units visible across the screen.
 pub const VIEW_UNITS: f32 = SCREEN_W / PX;
 
@@ -53,13 +53,18 @@ pub fn arrow_head(x: f32, y: f32, dx: f32, dy: f32, size: f32, c: Color) {
     draw_triangle(vec2(x, y), vec2(bx - uy * size * 0.5, by + ux * size * 0.5), vec2(bx + uy * size * 0.5, by - ux * size * 0.5), c);
 }
 
-/// A rectangle with rounded corners, filled.
+/// A rectangle with rounded corners, filled. No part is painted twice, so translucent colours stay even.
 pub fn round_rect(x: f32, y: f32, w: f32, h: f32, r: f32, c: Color) {
-    let r = r.min(w * 0.5).min(h * 0.5);
+    let r = r.min(w * 0.5).min(h * 0.5).max(0.0);
     draw_rectangle(x + r, y, w - 2.0 * r, h, c);
-    draw_rectangle(x, y + r, w, h - 2.0 * r, c);
-    for (cx, cy) in [(x + r, y + r), (x + w - r, y + r), (x + r, y + h - r), (x + w - r, y + h - r)] {
-        draw_circle(cx, cy, r, c);
+    draw_rectangle(x, y + r, r, h - 2.0 * r, c);
+    draw_rectangle(x + w - r, y + r, r, h - 2.0 * r, c);
+    let quarter = std::f32::consts::FRAC_PI_2;
+    for (cx, cy, from) in [(x + w - r, y + h - r, 0.0), (x + r, y + h - r, 1.0), (x + r, y + r, 2.0), (x + w - r, y + r, 3.0)] {
+        for k in 0..4 {
+            let (a0, a1) = ((from + k as f32 / 4.0) * quarter, (from + (k + 1) as f32 / 4.0) * quarter);
+            draw_triangle(vec2(cx, cy), vec2(cx + a0.cos() * r, cy + a0.sin() * r), vec2(cx + a1.cos() * r, cy + a1.sin() * r), c);
+        }
     }
 }
 
@@ -81,10 +86,20 @@ impl Cam {
         Cam { x: 0.0, shake: (0.0, 0.0) }
     }
 
-    /// Ease toward the player, a little past both ends of the street so the wall and the gate show.
-    pub fn follow(&mut self, player_x: f32, snap: bool) {
-        let want = (player_x - VIEW_UNITS * 0.5).clamp(-70.0, WORLD_W + 70.0 - VIEW_UNITS);
-        self.x = if snap { want } else { self.x + (want - self.x) * 0.18 };
+    /// Where the camera wants to be: centred on the player, and a little past both ends of the street
+    /// so that the wall and the gate show.
+    fn wanted(player_x: f32) -> f32 {
+        (player_x - VIEW_UNITS * 0.5).clamp(-70.0, WORLD_W + 70.0 - VIEW_UNITS)
+    }
+
+    pub fn snap_to(&mut self, player_x: f32) {
+        self.x = Cam::wanted(player_x);
+    }
+
+    /// Ease toward the player over `dt` seconds.
+    pub fn follow(&mut self, player_x: f32, dt: f32) {
+        let k = 1.0 - (-dt * 9.0).exp();
+        self.x += (Cam::wanted(player_x) - self.x) * k;
     }
 
     pub fn sx(&self, wx: f32) -> f32 {

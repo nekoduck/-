@@ -72,6 +72,31 @@ pub struct FakeStage {
     fx: Vec<FxView>,
     talk: Vec<TalkLine>,
     target: u32,
+    /// The hero follows a fixed routine instead of the keyboard.
+    piloted: bool,
+}
+
+/// What the scripted hero is asked to do on tick `t`: a loop through walking, both strikes, guard, jump,
+/// taking, eating, giving, speaking and a run back.
+fn pilot(t: Tick) -> PlayerInput {
+    let c = t % 300;
+    let press = match c {
+        60 => Some(Press::Light),
+        80 => Some(Press::Heavy),
+        112 => Some(Press::Jump),
+        150 => Some(Press::Grab),
+        172 => Some(Press::Use),
+        200 => Some(Press::Give),
+        226 => Some(Press::Say(2)),
+        282 => Some(Press::Drop),
+        _ => None,
+    };
+    let dir = match c {
+        0..=49 => Vec2::new(1.0, 0.3),
+        240..=269 => Vec2::new(-1.0, -0.5),
+        _ => Vec2::ZERO,
+    };
+    PlayerInput { dir, run: c >= 240, guard: (92..106).contains(&c), press }
 }
 
 /// The pose at `c` within a list of (end tick, pose) segments, with progress through it.
@@ -91,7 +116,7 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 }
 
 impl FakeStage {
-    pub fn new(seed: u64, lang: Lang) -> FakeStage {
+    pub fn new(seed: u64, lang: Lang, piloted: bool) -> FakeStage {
         FakeStage {
             tick: 0,
             lang,
@@ -111,6 +136,7 @@ impl FakeStage {
             fx: Vec::new(),
             talk: Vec::new(),
             target: FIGHT_A.0,
+            piloted,
         }
     }
 
@@ -704,7 +730,11 @@ impl Stage for FakeStage {
         self.tick += 1;
         let t = self.tick;
         self.fx.retain(|f| f.tick + 30 > t);
-        self.hero_step(input);
+        if self.piloted {
+            self.hero_step(&pilot(t));
+        } else {
+            self.hero_step(input);
+        }
         self.script_events();
     }
 

@@ -8,8 +8,10 @@ pub(crate) struct Keys {
 }
 
 pub(crate) fn load() -> Keys {
+    // The home folder is `HOME` on Linux and macOS, `USERPROFILE` on Windows.
     let file = std::env::var_os("HOME")
-        .map(|h| PathBuf::from(h).join(".config/streetmind/keys.env"))
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(|h| PathBuf::from(h).join(".config").join("streetmind").join("keys.env"))
         .and_then(|p| std::fs::read_to_string(p).ok())
         .map(|t| parse_env_file(&t))
         .unwrap_or_default();

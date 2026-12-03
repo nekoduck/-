@@ -4,7 +4,7 @@
 use crate::icons::{good_icon, item_icon, shield_icon};
 use crate::text::Txt;
 use crate::view::{alpha, arrow_head, rgb, Cam, SCREEN_W};
-use contract::{AgentId, Good, ItemKind, NoiseKind, Rng, Tick, Vec2 as Wv};
+use contract::{AgentId, Good, NoiseKind, Rng, Tick, Vec2 as Wv};
 use macroquad::prelude::*;
 use std::collections::BTreeMap;
 use std::f32::consts::{PI, TAU};
@@ -126,7 +126,8 @@ impl Effects {
     /// Take in a new snapshot: start an effect for every event not seen before, and advance the old ones a tick.
     pub fn absorb(&mut self, snap: &Snapshot) {
         self.advance();
-        for f in snap.fx.iter().filter(|f| f.tick > self.last_tick) {
+        let since = self.last_tick;
+        for f in snap.fx.iter().filter(|f| f.tick > since) {
             match f.fx {
                 Fx::Hit { on, heavy, blocked, from_behind, caught_bending } => {
                     let colour = if blocked { rgb(160, 210, 255) } else { rgb(255, 235, 140) };
@@ -349,10 +350,5 @@ impl Effects {
                 MarkKind::Shield => shield_icon(x, y - 150.0 - 8.0 * t, 34.0, (fade * 1.6).min(1.0)),
             }
         }
-    }
-
-    /// The icon a thing in the hand is drawn with (weapons at the hip and so on use the same pictograms).
-    pub fn held_icon(kind: ItemKind, x: f32, y: f32) {
-        item_icon(kind, x, y, 28.0);
     }
 }

@@ -1095,3 +1095,37 @@ fn dump_street() {
         eprintln!("#{} hp {:.2} hunger {:.2} cash {} biases {:?} active {:?} unpaid {:?} fear {:.2} anger {:.2} shame {:.2} tg {:.2} rules {} intent {:?}", i + 1, st.health[i], st.hunger[i], st.s[i].cash, p.biases, p.active, p.unpaid, p.fear, p.anger, p.shame, p.trust_general, p.rules.len(), p.intent.map(|i| i.key()));
     }
 }
+
+// With a live slow source a stand-in answer comes first and the real one after it, for the same job.
+// Is a name or a lesson then taken exactly once, and does the stand-in still count if the real one fails?
+#[test]
+fn a_stand_in_name_or_lesson_is_replaced_by_the_real_one() {
+    use crate::talk::JobTag;
+    let rule = |strength: f32| LearnedRule { when: vec![], about: Some(AgentId(5)), option: IntentKind::Attack, value: Value::Survive, effect: Verdict::Forbids, strength, source: RuleSource::Reflection };
+    let result = |job_id: u64, provisional: bool, output: DeliberationOutput| DeliberationResult {
+        job_id,
+        agent: AgentId(1),
+        provisional,
+        output,
+        source: if provisional { MindSource::Template } else { MindSource::ClaudeLive },
+        latency_ms: 0,
+    };
+    let mut m = mind(1, [0.0; 8]);
+    m.talk.jobs.push((11, JobTag::Nick(AgentId(5))));
+    m.talk.jobs.push((12, JobTag::Reflect));
+    m.talk.jobs.push((13, JobTag::Reflect));
+    m.on_deliberation(10, result(11, true, DeliberationOutput::Nickname { name: "Stand-in".into() }));
+    m.on_deliberation(10, result(12, true, DeliberationOutput::Reflect { rule: rule(0.4), diary: "stand-in".into() }));
+    m.on_deliberation(10, result(13, true, DeliberationOutput::Reflect { rule: rule(0.6), diary: "kept".into() }));
+    assert!(m.name_for(AgentId(5)).is_none() && m.rules.rules.is_empty(), "a stand-in is not applied on arrival");
+    m.on_deliberation(40, result(11, false, DeliberationOutput::Nickname { name: "Real".into() }));
+    m.on_deliberation(40, result(12, false, DeliberationOutput::Reflect { rule: rule(0.9), diary: "real".into() }));
+    assert_eq!(m.name_for(AgentId(5)).as_deref(), Some("Real"));
+    assert_eq!(m.ev.iter().filter(|e| matches!(e, MindEvent::Named { .. })).count(), 1);
+    assert_eq!(m.rules.rules.len(), 1);
+    assert_eq!(m.rules.diary.as_deref(), Some("real"));
+    // The real answer failed: the stand-in is what stays.
+    m.on_deliberation(50, result(13, false, DeliberationOutput::Failed { why: "refused".into() }));
+    assert_eq!(m.rules.diary.as_deref(), Some("kept"));
+    assert!(m.talk.jobs.is_empty() && m.talk.held_back.is_empty());
+}

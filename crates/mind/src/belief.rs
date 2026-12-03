@@ -124,6 +124,8 @@ pub struct Held {
     pub at: Tick,
     /// Already passed on to these people (bounded).
     pub told_to: Vec<AgentId>,
+    /// The utterance it was last heard in, if it was heard.
+    pub heard_in: Option<u64>,
 }
 
 /// A promise remembered.
@@ -322,8 +324,18 @@ impl Person {
                 self.held.swap_remove(i);
             }
         }
-        self.held.push(Held { claim, weight, firsthand, from, at: now, told_to: Vec::new() });
+        self.held.push(Held { claim, weight, firsthand, from, at: now, told_to: Vec::new(), heard_in: None });
         true
+    }
+    /// Note which utterance a held statement was last heard in.
+    pub fn heard_in(&mut self, claim: &Claim, utterance: u64) {
+        let same = |h: &Held| match (&h.claim, claim) {
+            (Claim::Deed { kind: a, .. }, Claim::Deed { kind: b, .. }) => a == b,
+            (x, y) => x == y,
+        };
+        if let Some(h) = self.held.iter_mut().find(|h| same(h)) {
+            h.heard_in = Some(utterance);
+        }
     }
     pub fn deed_count(&self, k: DeedKind) -> u8 {
         self.held.iter().find_map(|h| match h.claim {

@@ -331,3 +331,29 @@ fn two_bodies_meeting_head_on_slip_past_without_passing_through() {
     assert!(w.bodies[0].pos.x > w.bodies[1].pos.x + 2.0 * BODY_RADIUS, "they got past each other");
     assert!(closest > 2.0 * BODY_RADIUS - 12.0, "never through each other: {closest}");
 }
+
+#[test]
+fn someone_gone_can_walk_in_again_and_the_books_still_balance() {
+    let mut w = stage(&[(1, BodyType::Light, 300.0, 100.0, 1.0), (2, BodyType::Medium, 600.0, 100.0, 1.0)]);
+    // One walks off without paying a toll; the other dies where it stands.
+    w.withdraw(AgentId(1));
+    let dead = w.bi(AgentId(2)).unwrap();
+    w.bodies[dead].alive = false;
+    let events = w.step(&[]).to_vec();
+    assert!(events.iter().any(|e| matches!(e.kind, EventKind::Left { who: AgentId(1), cash: 5, .. })));
+    assert!(w.body(AgentId(1)).unwrap().left && w.living().is_empty());
+    assert!(w.census().balanced());
+
+    w.spawn_body(AgentId(1), BodyType::Light, 3);
+    w.spawn_body(AgentId(2), BodyType::Light, 3);
+    w.step(&[]);
+    for id in [AgentId(1), AgentId(2)] {
+        let b = w.body(id).unwrap();
+        assert!(b.alive && !b.left && b.cash == 3 && b.held.is_none(), "{id:?} is back as a fresh body");
+    }
+    assert_eq!(w.bodies().len(), 2, "no second body under the same id");
+    // What the dead one had on it lies where it fell.
+    let fell = Vec2::new(600.0, 100.0);
+    assert!(w.items().iter().any(|it| it.kind == ItemKind::Cash && it.cash == 5 && matches!(it.place, Place::Ground(p) if p.dist(fell) < 1.0)));
+    assert!(w.census().balanced());
+}

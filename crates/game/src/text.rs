@@ -4,22 +4,24 @@ use crate::view::alpha;
 use contract::Lang;
 use macroquad::prelude::*;
 
-/// Fonts known to carry CJK glyphs, by platform. `STREET_FONT` is tried before any of these.
-const CANDIDATES: [&str; 22] = [
+/// Fonts that usually carry Chinese, by platform. `STREET_FONT` is tried before any of these.
+const CANDIDATES: [&str; 24] = [
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
     "/usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc",
     "/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc",
+    "/usr/share/fonts/wqy-microhei/wqy-microhei.ttc",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
     "/usr/share/fonts/truetype/arphic/uming.ttc",
-    "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+    "/usr/share/fonts/truetype/arphic/ukai.ttc",
     "/System/Library/Fonts/STHeiti Medium.ttc",
     "/System/Library/Fonts/Hiragino Sans GB.ttc",
     "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/Supplemental/Songti.ttc",
     "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
     "/Library/Fonts/Arial Unicode.ttf",
     "C:\\Windows\\Fonts\\msyh.ttc",
@@ -30,6 +32,14 @@ const CANDIDATES: [&str; 22] = [
     "C:\\Windows\\Fonts\\msjh.ttc",
 ];
 
+/// Characters the screen needs that fonts made for Japanese or for traditional Chinese often lack.
+const MUST_WRITE: &str = "这条街饿谈钱铁药说闷谋远给过闸";
+
+/// Whether the first face in a font file has every character the Chinese screen needs.
+fn writes_chinese(bytes: &[u8]) -> bool {
+    ttf_parser::Face::parse(bytes, 0).is_ok_and(|face| MUST_WRITE.chars().all(|c| face.glyph_index(c).is_some()))
+}
+
 pub struct Txt {
     font: Option<Font>,
     /// The language actually shown: English whenever no CJK font could be loaded.
@@ -39,18 +49,31 @@ pub struct Txt {
 }
 
 impl Txt {
-    /// Look for a font; without one, everything falls back to English and the built-in face.
+    /// Look for a font. Chinese is shown only with a font that can really write it; otherwise the screen
+    /// falls back to English, in the best face found or the built-in one.
     pub fn load(want: Lang) -> Txt {
         let env = std::env::var("STREET_FONT").ok();
         let paths = env.iter().map(String::as_str).chain(CANDIDATES.iter().copied());
-        for path in paths {
+        for (i, path) in paths.enumerate() {
             let Ok(bytes) = std::fs::read(path) else { continue };
+            let named = i == 0 && env.is_some();
+            let chinese = writes_chinese(&bytes);
+            // A font the player named is used whatever it covers; a found one must cover what was asked for.
+            if want == Lang::Zh && !chinese && !named {
+                continue;
+            }
             if let Ok(font) = load_ttf_font_from_bytes(&bytes) {
-                return Txt { font: Some(font), lang: want, font_path: Some(path.to_string()) };
+                if want == Lang::Zh && !chinese {
+                    eprintln!("game: {path} cannot write Chinese; showing English");
+                }
+                return Txt { font: Some(font), lang: if chinese { want } else { Lang::En }, font_path: Some(path.to_string()) };
+            }
+            if named {
+                eprintln!("game: STREET_FONT={path} could not be loaded as a font");
             }
         }
         if want == Lang::Zh {
-            eprintln!("game: no CJK font found (set STREET_FONT to a .ttf/.ttc); falling back to English");
+            eprintln!("game: no font that writes Chinese was found (set STREET_FONT to a .ttf/.ttc); showing English");
         }
         Txt { font: None, lang: Lang::En, font_path: None }
     }
@@ -95,7 +118,9 @@ impl Txt {
         let mut cur = String::new();
         for ch in s.chars() {
             cur.push(ch);
-            if self.width(&cur, size) > max_w && cur.chars().count() > 1 {
+            // A closing mark never starts a line: it hangs a little over the edge instead.
+            let hangs = "。，、！？；：）」』…,.!?;:)".contains(ch);
+            if self.width(&cur, size) > max_w && cur.chars().count() > 1 && !hangs {
                 let cut = match cur.rfind(' ') {
                     Some(i) if i > 0 && self.lang == Lang::En => i,
                     _ => cur.len() - ch.len_utf8(),

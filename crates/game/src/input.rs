@@ -10,13 +10,14 @@ use truth::{PlayerInput, Press};
 /// previous one is still winding up is how "hold K" (name the fallen body or the machine) reaches the simulation.
 const HEAVY_REPEAT_TICKS: u32 = 10;
 
-/// The debug layers and the say menu: frontend state that the keyboard also drives.
+/// The debug layers, the say menu and the controls reminder: frontend state that the keyboard also drives.
 #[derive(Default, Clone, Copy)]
 pub struct Toggles {
     pub beliefs: bool,
     pub ties: bool,
     pub sources: bool,
     pub say_menu: bool,
+    pub help: bool,
 }
 
 pub struct Keys {
@@ -31,8 +32,14 @@ const DIGITS: [KeyCode; 9] =
     [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4, KeyCode::Key5, KeyCode::Key6, KeyCode::Key7, KeyCode::Key8, KeyCode::Key9];
 
 impl Keys {
-    pub fn new() -> Keys {
-        Keys { presses: VecDeque::new(), heavy_held: 0, toggles: Toggles::default(), any_pressed: false }
+    pub fn new(toggles: Toggles) -> Keys {
+        Keys { presses: VecDeque::new(), heavy_held: 0, toggles, any_pressed: false }
+    }
+
+    /// Forget presses that were made while the street stood still (a card was up).
+    pub fn drop_presses(&mut self) {
+        self.presses.clear();
+        self.heavy_held = 0;
     }
 
     fn push(&mut self, p: Press) {
@@ -53,10 +60,17 @@ impl Keys {
                 }
             }
         }
+        if is_key_pressed(KeyCode::H) || is_key_pressed(KeyCode::Slash) {
+            self.toggles.help ^= true;
+        }
         if is_key_pressed(KeyCode::C) {
             self.toggles.say_menu = !self.toggles.say_menu && say_len > 0;
         }
-        if is_key_pressed(KeyCode::Escape) || say_len == 0 {
+        if is_key_pressed(KeyCode::Escape) {
+            self.toggles.say_menu = false;
+            self.toggles.help = false;
+        }
+        if say_len == 0 {
             self.toggles.say_menu = false;
         }
         for (i, key) in DIGITS.iter().enumerate() {

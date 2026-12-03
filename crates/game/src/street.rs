@@ -4,13 +4,15 @@ use crate::assets::Assets;
 use crate::icons::{good_icon, item_icon};
 use crate::text::Txt;
 use crate::view::*;
-use contract::{fixture_name, FixtureKind, Good, ItemKind, WORLD_W};
+use contract::{fixture_name, FixtureKind, Good, ItemKind, Posture, WORLD_W};
 use macroquad::prelude::*;
 use truth::{FixtureView, ItemView, Snapshot};
 
 /// Drawn height of a building front on screen.
 const FRONT_H: f32 = 356.0;
 const LAMP_EVERY: f32 = 700.0;
+/// How dark the side behind the player's back is drawn.
+const BACK_VEIL: f32 = 0.34;
 
 enum Piece {
     Front(usize),
@@ -135,29 +137,33 @@ impl Street {
         // Doorways: dark openings in the wall. A shadow inside is the only sign that someone is there.
         for f in snap.fixtures.iter().filter(|f| f.kind == FixtureKind::Doorway) {
             let x = cam.sx(f.pos.x);
-            let (w, h) = (66.0, 126.0);
+            let (w, h) = (74.0, 150.0);
             round_rect(x - w * 0.5 - 6.0, wb - h - 6.0, w + 12.0, h + 8.0, 10.0, mix(rgb(40, 36, 50), rgb(92, 84, 80), day));
             round_rect(x - w * 0.5, wb - h, w, h + 2.0, 8.0, rgb(8, 8, 14));
             draw_rectangle(x - w * 0.5 - 8.0, wb, w + 16.0, 5.0, mix(rgb(40, 40, 56), rgb(120, 118, 122), day));
             if f.tell {
                 let shade = rgb(34, 30, 46);
-                draw_circle(x + 4.0, wb - 92.0, 13.0, shade);
-                round_rect(x - 14.0, wb - 80.0, 36.0, 80.0, 10.0, shade);
+                draw_circle(x + 4.0, wb - 110.0, 14.0, shade);
+                round_rect(x - 15.0, wb - 96.0, 38.0, 96.0, 10.0, shade);
                 let (a, b) = (vec2(x - 20.0, wb + 3.0), vec2(x + 30.0, wb + 3.0));
                 draw_triangle(a, b, vec2(x + 96.0, wb + 34.0), alpha(BLACK, 0.4));
                 draw_triangle(a, vec2(x + 96.0, wb + 34.0), vec2(x + 38.0, wb + 38.0), alpha(BLACK, 0.4));
             }
         }
 
-        // Lamp posts along the wall, and the pool of light under each at night.
-        let lamp_h = 300.0;
-        let lamp_w = assets.stage.lamp.width() * lamp_h / assets.stage.lamp.height();
+        // Lamp posts along the wall, lit when it gets dark, and the pool of light under each.
+        let k = 0.6;
+        let (lamp_w, lamp_h) = (assets.stage.lamp.width() * k, assets.stage.lamp.height() * k);
+        let lit = (1.0 - day / 0.6).clamp(0.0, 1.0);
         let mut lx = (cam.x / LAMP_EVERY).floor() * LAMP_EVERY + LAMP_EVERY * 0.5 - LAMP_EVERY;
         while lx < cam.x + VIEW_UNITS + LAMP_EVERY {
             let x = cam.sx(lx);
-            tex_full(&assets.stage.lamp, x - lamp_w * 0.25, wb - lamp_h + 6.0, lamp_w, lamp_h, wall);
-            if day < 0.5 {
-                draw_ellipse(x + lamp_w * 0.3, cam.sy(40.0), 120.0, 34.0, 0.0, alpha(rgb(255, 220, 140), 0.16 * (1.0 - day * 2.0)));
+            // The post's foot is at (123, 592) on its canvas.
+            let (left, top) = (x - 123.0 * k, wb + 8.0 - 592.0 * k);
+            tex_full(&assets.stage.lamp, left, top, lamp_w, lamp_h, wall);
+            if lit > 0.0 {
+                tex_full(&assets.stage.lamp_glow, left, top, lamp_w, lamp_h, alpha(WHITE, lit));
+                draw_ellipse(x, cam.sy(36.0), 130.0, 36.0, 0.0, alpha(rgb(255, 220, 140), 0.16 * lit));
             }
             lx += LAMP_EVERY;
         }
@@ -165,8 +171,22 @@ impl Street {
         // The two ends: a blank wall to the west, the barred gate line to the east.
         let west = cam.sx(0.0);
         if west > 0.0 {
-            draw_rectangle(0.0, 0.0, west, SCREEN_H, mix(rgb(20, 16, 24), rgb(60, 40, 40), day));
-            draw_rectangle(west - 8.0, 0.0, 8.0, SCREEN_H, alpha(BLACK, 0.5));
+            // A brick wall right across the street, and the shade it throws on the ground.
+            let tone = mix(rgb(40, 30, 40), rgb(128, 70, 60), day);
+            let tile = 128.0;
+            let mut ty = cam.shake.1 - 8.0;
+            while ty < SCREEN_H {
+                let mut tx = west - tile;
+                while tx > -tile {
+                    tex_full(&assets.stage.brick, tx, ty, tile, tile, tone);
+                    tx -= tile;
+                }
+                ty += tile;
+            }
+            draw_rectangle(west - 9.0, 0.0, 9.0, SCREEN_H, alpha(BLACK, 0.6));
+            for k in 0..6 {
+                draw_rectangle(west + k as f32 * 9.0, wb, 9.0, SCREEN_H - wb, alpha(BLACK, 0.32 * (1.0 - k as f32 / 6.0)));
+            }
         }
         if let Some(gate) = snap.fixtures.iter().find(|f| f.kind == FixtureKind::Gate) {
             let gx = cam.sx(gate.pos.x);
@@ -197,6 +217,20 @@ impl Street {
                 let x = (h * (SCREEN_W + 200.0) + t * 7.0 + k as f32 * 13.0).rem_euclid(SCREEN_W + 200.0) - 100.0;
                 let y = (contract::hash01(9, k, 1, 0) * SCREEN_H + t * (26.0 + (k % 5) as f32 * 3.0)).rem_euclid(SCREEN_H);
                 draw_line(x, y, x - 6.0, y + 18.0, 1.2, alpha(rgb(200, 220, 255), 0.36));
+            }
+        }
+        // The player's body sees the side it faces and only a step behind its back: the rest is veiled,
+        // so that people appearing from there are no surprise to the person at the keyboard.
+        let me = snap.agents.iter().find(|a| a.is_player).filter(|a| a.posture != Posture::Dead && snap.hud.game_over.is_none());
+        if let (Some(a), Some(px)) = (me, player_x) {
+            let back = if a.facing < 0.0 { 1.0 } else { -1.0 };
+            let edge = cam.sx(px + back * contract::REAR_SENSE);
+            let (strip, fade) = (8.0, 56.0);
+            let mut d = 0.0;
+            while (back > 0.0 && edge + d < SCREEN_W) || (back < 0.0 && edge - d > 0.0) {
+                let x = if back > 0.0 { edge + d } else { edge - d - strip };
+                draw_rectangle(x, 0.0, strip, SCREEN_H, alpha(rgb(6, 8, 22), BACK_VEIL * ((d + strip) / fade).min(1.0)));
+                d += strip;
             }
         }
         // Beyond sight the street goes dark; in clear daylight sight reaches past the screen and nothing is drawn.
@@ -315,7 +349,7 @@ pub fn draw_fixture(f: &FixtureView, cam: &Cam, assets: &Assets, txt: &Txt, near
             draw_texture_ex(t, x - w * 0.55, y - h + 8.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
             if let Some(p) = f.price {
                 panel(x - 78.0, y - 96.0, 66.0, 38.0, rgb(24, 22, 30), rgb(240, 196, 70));
-                good_icon(txt, Good::Cash(0), x - 60.0, y - 77.0, 28.0);
+                item_icon(ItemKind::Cash, x - 60.0, y - 77.0, 28.0);
                 txt.draw(&format!("{p}"), x - 40.0, y - 70.0, 22, rgb(250, 230, 150));
             }
             label_y = y + 24.0;

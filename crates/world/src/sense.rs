@@ -83,6 +83,8 @@ impl World {
             _ if o == t => crate::Visibility::Recognised,
             None => crate::Visibility::Unseen,
             Some((Zone::Front, d)) if d <= e.recognise => crate::Visibility::Recognised,
+            // A face made out earlier stays known for as long as the figure has not left view.
+            Some(_) if self.motors[o].view.iter().any(|v| v.who == target && v.known) => crate::Visibility::Recognised,
             Some(_) => crate::Visibility::Unrecognised,
         }
     }

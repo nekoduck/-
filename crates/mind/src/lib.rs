@@ -416,6 +416,12 @@ impl Mind {
         self.person(subject).and_then(|p| p.name()).map(|s| s.to_string())
     }
 
+    /// Omens this person holds: circumstances under which they dread someone, believed hard on thin evidence.
+    pub fn superstitions(&self) -> Vec<(AgentId, Pattern)> {
+        let omen = |s: &&pattern::PatStat| s.superstition() && s.conditioned();
+        self.people.iter().flat_map(|p| p.pats.iter().filter(omen).map(|s| (p.id, s.pattern()))).collect()
+    }
+
     pub fn sheet(&self) -> PersonaSheet {
         PersonaSheet {
             agent: self.id,

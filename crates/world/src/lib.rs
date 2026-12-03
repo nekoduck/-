@@ -17,6 +17,8 @@ mod tune;
 use contract::*;
 use serde::{Deserialize, Serialize};
 use state::{Act, Motor, Trace, TraceKind};
+/// The few rule numbers a truth-side picture of the street needs (what a swing reaches, what can be made out).
+pub use tune::{ARC_BACK, BLOWS_HEARD, CRASH_HEARD, FIXTURE_PAD, GETUP_HEALTH, ITEM_SIGHT, REST_HEAL_MAX_HUNGER, REST_HEAL_PER_DAY};
 use truth::{EventKind, LedgerEvent};
 
 #[derive(Clone, Debug)]
@@ -134,7 +136,8 @@ pub struct StrikeTruth {
     pub finishing: Option<AgentId>,
 }
 
-/// How one body sees another right now, by the same rules as `percepts_into`.
+/// How one body sees another right now, by the same rules as `percepts_into`, plus what an unbroken
+/// view lets anyone keep: a figure whose face was made out stays that person until it leaves view.
 /// Truth-side: for drawing and checks, never for minds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Visibility {
@@ -225,6 +228,10 @@ impl World {
     /// Events since the last step began (generation and `spawn_body` events wait here until a step returns them).
     pub fn events(&self) -> &[LedgerEvent] {
         &self.events
+    }
+    /// Whether `id` lies knocked out: down, and unable to rise until its health is back above `GETUP_HEALTH`.
+    pub fn knocked_out(&self, id: AgentId) -> bool {
+        self.bi(id).is_some_and(|i| self.present(i) && self.motors[i].down.is_some_and(|d| d.out) && self.bodies[i].health < GETUP_HEALTH)
     }
     /// The swing `id` is in the middle of, if any.
     pub fn strike_in_progress(&self, id: AgentId) -> Option<StrikeTruth> {

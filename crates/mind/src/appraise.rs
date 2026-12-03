@@ -602,9 +602,17 @@ impl Mind {
             Approach => if o.intent.at.is_some() && !have && (self.amb.phase >= 0.8 || self.amb.dawn) { W(5) } else { S },
             Attack => if me.hunger == HungerFeel::Starving && !have && f.has_food && f.pw < 1.0 && !f.gave_in { W(6) } else { S },
             Smash => {
-                // Breaking a machine that still holds food cuts off the whole block for the day.
+                // Breaking a machine that still holds food cuts off the whole block for the day: a loss to
+                // anyone who could still buy there. To someone without a coin its food is out of reach
+                // anyway, and the coins inside would buy food at another machine.
                 let holds = o.intent.at.and_then(|x| self.place(x)).is_some_and(|pl| pl.empty_day != Some(self.amb.day) && pl.stock != StockHint::Empty);
-                if holds { F } else { S }
+                if me.cash >= COIN_PRICE {
+                    if holds { F } else { S }
+                } else if hungry && !have {
+                    W(5)
+                } else {
+                    S
+                }
             }
             // With nothing in hand that will last to dawn, hiding and waiting are not allowed; and with no
             // source of food known at all, the thing to do is to go and look for one.

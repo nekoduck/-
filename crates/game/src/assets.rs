@@ -2,6 +2,7 @@
 //! and recoloured into a handful of palettes per body so that people can be told apart.
 
 use contract::BodyType;
+use macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation};
 use macroquad::prelude::*;
 
 const ROOT: &str = "assets/quiver";
@@ -309,7 +310,9 @@ pub struct StageArt {
     pub fronts: Vec<Texture2D>,
     pub brick: Texture2D,
     pub vending: Vec<Texture2D>,
+    /// The lamp post, and the light it gives on the same canvas.
     pub lamp: Texture2D,
+    pub lamp_glow: Texture2D,
     pub gate: Texture2D,
 }
 
@@ -427,7 +430,8 @@ impl Loader {
                     one("vending_machines/vending_machines_clean_separated_blue_50")?,
                     one("vending_machines/vending_machines_clean_separated_yellow_50")?,
                 ],
-                lamp: one("street_poles/lamp_poles/streetlamp_revised_2_00_50")?,
+                lamp: one("street_poles/lamp_poles/streetlamp_revised_2_01_50")?,
+                lamp_glow: one("street_poles/lamp_poles/streetlamp_revised_2_00_50")?,
                 gate: one("gates/tori_gate/tori_gate_front")?,
             });
         }

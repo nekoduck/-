@@ -193,12 +193,18 @@ impl World {
 
     /// Pay the toll and go: the one way off the street alive.
     fn pass_gate(&mut self, i: usize, fi: usize) {
-        let (who, pos, fixture) = (self.bodies[i].id, self.bodies[i].pos, self.fixtures[fi].id);
+        let (who, fixture) = (self.bodies[i].id, self.fixtures[fi].id);
         if self.toll > 0 {
             self.bodies[i].cash -= self.toll;
             self.fixtures[fi].cash += self.toll;
             self.emit(EventKind::PaidToll { by: who, fixture, paid: self.toll });
         }
+        self.walk_off(i);
+    }
+
+    /// The body is gone from the street, and what it carries goes with it.
+    pub(crate) fn walk_off(&mut self, i: usize) {
+        let (who, pos) = (self.bodies[i].id, self.bodies[i].pos);
         let mut items = Vec::new();
         for id in self.carried_ids(i) {
             if let Some(ix) = self.ii(id) {
