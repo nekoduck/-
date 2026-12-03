@@ -131,6 +131,7 @@ pub struct SelfSense {
     pub wind: Wind,
     pub hunger: HungerFeel,
     pub held: Option<CarriedItem>,
+    /// In slot order with no holes: `pouch[i]` is `Carry::Pouch(i)`. At most `rules::POUCH_SLOTS` long.
     pub pouch: Vec<CarriedItem>,
     pub cash: u32,
     pub doing: Doing,

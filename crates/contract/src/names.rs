@@ -24,7 +24,7 @@ pub fn agent_name(salt: u64, id: AgentId, lang: Lang) -> String {
     };
     let mut order: Vec<usize> = (0..list.len()).collect();
     Rng::new(salt ^ 0x5EED_0F_A_57EE7).shuffle(&mut order);
-    let k = id.0.saturating_sub(1) as usize;
+    let k = id.0 as usize;
     let base = list[order[k % list.len()]];
     let round = k / list.len();
     if round == 0 {
