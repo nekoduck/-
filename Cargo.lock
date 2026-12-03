@@ -323,7 +323,6 @@ dependencies = [
  "contract",
  "image 0.25.10",
  "macroquad",
- "sim",
  "truth",
 ]
 

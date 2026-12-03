@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 contract = { path = "../contract" }
-sim = { path = "../sim" }
+# sim = { path = "../sim" }   # re-enabled once the frontend builds on its own
 truth = { path = "../truth" }
 macroquad = { version = "0.4", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] }
